@@ -1,0 +1,25 @@
+.paper { background:white; color:#262741; font:14px/1.55 "Noto Sans KR","Malgun Gothic",sans-serif; padding:32px; border-radius:18px; overflow-wrap:anywhere }
+.paper .report-top { display:flex; justify-content:space-between; color:#6552cc; border-bottom:2px solid; padding-bottom:10px; font-size:.95em; gap:10px }
+.paper h1 { color:#222139; font-weight:800; font-size:2em; margin:14px 0 4px; letter-spacing:-.05em }
+.paper p { margin:5px 0; white-space:pre-wrap }
+.paper h3 { margin:17px 0 6px; font-size:1.16em; color:#4737a1; break-after:avoid }
+.paper h3 + p:has(+ table) { break-after:avoid }
+.paper table { border-collapse:collapse; width:100%; text-align:left; font-size:.97em }
+.paper th,.paper td { border-bottom:1px solid #e2e1ee; padding:6px 8px }
+.paper th { background:#eeecfb; color:#483b88 }
+.paper td:first-child { color:#6256a8 }
+.paper td:nth-child(3) { min-width:8em }
+.paper tr,.paper p,.paper .totals { break-inside:avoid }
+.paper .criteria { display:flex; gap:5px 14px; flex-wrap:wrap }
+.paper .totals { padding:10px 14px; border-radius:10px; background:#f2efff; font-weight:600; margin-bottom:9px }
+@media(max-width:620px){.paper { padding:13px; font-size:12px }.paper th,.paper td{padding:5px 3px}.paper td:nth-child(3){min-width:6em}}
+@page {size:A4; margin:15mm 15mm 18mm; @bottom-right{content:"하루결   /   " counter(page) "   ·   " counter(pages);font:9pt "Malgun Gothic"; color:#635b86}}
+#printReport{display:none}
+@media print {
+  body:has(#printReport) > :not(#printReport){display:none!important}
+  #printReport{display:block}
+  body { background:white; margin:0 }
+  .top,.notice,.wrap>aside,footer,.report-actions,.switch,#toast,.side,.mobile-nav { display:none!important }
+  main.wrap { margin:0!important; width:100%!important; padding:0!important }
+  .paper { padding:0; font-size:10pt; print-color-adjust:exact; -webkit-print-color-adjust:exact }
+}

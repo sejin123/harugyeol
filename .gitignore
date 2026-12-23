@@ -1,0 +1,14 @@
+node_modules/
+*.sqlite*
+.env*
+*.zip
+evidence/
+pds-export*.json
+*.log
+dist/
+.wrangler/
+.sites-runtime/
+*.bak
+*.db
+.dev.vars*
+outputs/

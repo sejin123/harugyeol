@@ -1,0 +1,260 @@
+{
+  "version": "pds-schema-v2",
+  "database": {
+    "engine": "SQLite",
+    "user_version": 3,
+    "default": "%LOCALAPPDATA%/HaruGyeol/diary-v2.sqlite3 (Windows), $XDG_DATA_HOME/HaruGyeol/diary-v2.sqlite3 or ~/.local/share/HaruGyeol/diary-v2.sqlite3",
+    "override": "PDS_DB_PATH",
+    "ddl": "schema.sql",
+    "upgrade": "upgrade.sql"
+  },
+  "dateRule": {
+    "start_date": "plans와 plan_versions의 시작일 YYYY-MM-DD",
+    "target_date": "계획 종료일 YYYY-MM-DD, 시작일 이상",
+    "due_date": "할 일 마감일 YYYY-MM-DD, 날짜 자체로 보존",
+    "period": "reviews.start_date 및 end_date는 할 일 마감일의 양 끝 포함 범위. NULL은 해당 방향의 제한 없음.",
+    "as_of": "회고 저장 당시 Asia/Seoul 오늘 YYYY-MM-DD. 미완료이고 due_date < 오늘일 때만 지연.",
+    "timestamp": "UTC YYYY-MM-DDTHH:mm:ss.sssZ, 화면 Asia/Seoul. 수동 실행은 분 단위 입력과 종료 시각 계산. 집중 기록은 실제 시작과 종료 시각, 중지 시간 제외 focus_seconds, 올림한 actual_minutes 저장.",
+    "softDelete": "deleted_at이 있는 할 일 및 소속 기록, 삭제된 실행은 집계에서 제외하되 내보내기에는 포함.",
+    "repeat_until": "YYYY-MM-DD 종료일 포함, 최초 일자에서 매일·매주·매월 계산. 일자가 없으면 말일. 최대 366건.",
+    "day": "journal.day는 서울 기준 YYYY-MM-DD 고유 날짜"
+  },
+  "units": {
+    "expected_minutes": "정수 분, 계획과 각 할 일의 예상은 독립적",
+    "actual_minutes": "정수 분, 실행당 1~1440",
+    "priority": "1 높음, 2 보통, 3 낮음",
+    "focus_seconds": "집중한 정수 초, 최소 1초",
+    "elapsed_ms": "일시정지까지 누적한 밀리초. running_since가 NULL이면 정지 상태",
+    "doing": "미완료에 한해 1 진행 중, 0 대기",
+    "mood": "1 힘든 날 ~ 5 신남"
+  },
+  "tables": {
+    "plans": {
+      "primaryKey": "id",
+      "columns": {
+        "id": "INTEGER PRIMARY KEY",
+        "title": "TEXT NOT NULL",
+        "start_date": "TEXT NOT NULL",
+        "target_date": "TEXT NOT NULL",
+        "priority": "INTEGER NOT NULL",
+        "purpose": "TEXT NOT NULL",
+        "expected_minutes": "INTEGER NOT NULL",
+        "source_review_id": "INTEGER NULL",
+        "created_at": "TEXT NOT NULL",
+        "updated_at": "TEXT NOT NULL",
+        "deleted_at": "TEXT NULL"
+      },
+      "checks": [
+        "target_date TEXT NOT NULL CHECK(target_date >= start_date)",
+        "priority INTEGER NOT NULL CHECK(priority BETWEEN 1 AND 3)",
+        "expected_minutes INTEGER NOT NULL CHECK(expected_minutes >= 0)",
+        "source_review_id INTEGER UNIQUE REFERENCES reviews(id)"
+      ]
+    },
+    "plan_versions": {
+      "primaryKey": "id",
+      "columns": {
+        "id": "INTEGER PRIMARY KEY",
+        "plan_id": "INTEGER NOT NULL",
+        "title": "TEXT NOT NULL",
+        "start_date": "TEXT NOT NULL",
+        "target_date": "TEXT NOT NULL",
+        "priority": "INTEGER NOT NULL",
+        "purpose": "TEXT NOT NULL",
+        "expected_minutes": "INTEGER NOT NULL",
+        "source_review_id": "INTEGER NULL",
+        "created_at": "TEXT NOT NULL",
+        "updated_at": "TEXT NOT NULL",
+        "archived_at": "TEXT NOT NULL"
+      },
+      "checks": []
+    },
+    "tasks": {
+      "primaryKey": "id",
+      "columns": {
+        "id": "INTEGER PRIMARY KEY",
+        "plan_id": "INTEGER NOT NULL",
+        "title": "TEXT NOT NULL",
+        "due_date": "TEXT NOT NULL",
+        "priority": "INTEGER NOT NULL",
+        "tag": "TEXT NOT NULL",
+        "expected_minutes": "INTEGER NOT NULL",
+        "status": "TEXT NOT NULL DEFAULT 'todo'",
+        "created_at": "TEXT NOT NULL",
+        "updated_at": "TEXT NOT NULL",
+        "deleted_at": "TEXT NULL",
+        "doing": "INTEGER NOT NULL DEFAULT 0",
+        "series_id": "INTEGER NULL",
+        "repeat_rule": "TEXT NULL",
+        "repeat_until": "TEXT NULL"
+      },
+      "checks": [
+        "priority INTEGER NOT NULL CHECK(priority BETWEEN 1 AND 3)",
+        "expected_minutes INTEGER NOT NULL CHECK(expected_minutes >= 0)",
+        "status TEXT NOT NULL DEFAULT 'todo' CHECK(status IN ('todo','done'))",
+        "doing INTEGER NOT NULL DEFAULT 0 CHECK(doing IN (0,1))",
+        "repeat_rule TEXT CHECK(repeat_rule IN ('daily','weekly','monthly'))"
+      ]
+    },
+    "completions": {
+      "primaryKey": "id",
+      "columns": {
+        "id": "INTEGER PRIMARY KEY",
+        "task_id": "INTEGER NOT NULL",
+        "completed_at": "TEXT NOT NULL",
+        "reopened_at": "TEXT NULL"
+      },
+      "checks": []
+    },
+    "execution_logs": {
+      "primaryKey": "id",
+      "columns": {
+        "id": "INTEGER PRIMARY KEY",
+        "task_id": "INTEGER NOT NULL",
+        "started_at": "TEXT NOT NULL",
+        "ended_at": "TEXT NOT NULL",
+        "actual_minutes": "INTEGER NOT NULL",
+        "note": "TEXT NOT NULL",
+        "reason": "TEXT NOT NULL",
+        "created_at": "TEXT NOT NULL",
+        "updated_at": "TEXT NOT NULL",
+        "deleted_at": "TEXT NULL",
+        "focus_seconds": "INTEGER NULL"
+      },
+      "checks": [
+        "actual_minutes INTEGER NOT NULL CHECK(actual_minutes > 0)",
+        "focus_seconds INTEGER CHECK(focus_seconds>0)"
+      ]
+    },
+    "reviews": {
+      "primaryKey": "id",
+      "columns": {
+        "id": "INTEGER PRIMARY KEY",
+        "plan_id": "INTEGER NOT NULL",
+        "start_date": "TEXT NULL",
+        "end_date": "TEXT NULL",
+        "as_of": "TEXT NOT NULL",
+        "task_count": "INTEGER NOT NULL",
+        "done_count": "INTEGER NOT NULL",
+        "late_count": "INTEGER NOT NULL",
+        "blocked_count": "INTEGER NOT NULL",
+        "expected_minutes": "INTEGER NOT NULL",
+        "actual_minutes": "INTEGER NOT NULL",
+        "note": "TEXT NOT NULL",
+        "improvement": "TEXT NOT NULL",
+        "created_at": "TEXT NOT NULL"
+      },
+      "checks": []
+    },
+    "journal": {
+      "primaryKey": "id",
+      "columns": {
+        "id": "INTEGER PRIMARY KEY",
+        "day": "TEXT NOT NULL",
+        "mood": "INTEGER NOT NULL",
+        "line": "TEXT NOT NULL",
+        "updated_at": "TEXT NOT NULL"
+      },
+      "checks": [
+        "day TEXT NOT NULL UNIQUE",
+        "mood INTEGER NOT NULL CHECK(mood BETWEEN 1 AND 5)"
+      ]
+    },
+    "focus": {
+      "primaryKey": "id",
+      "columns": {
+        "id": "INTEGER PRIMARY KEY",
+        "task_id": "INTEGER NOT NULL",
+        "started_at": "TEXT NOT NULL",
+        "running_since": "TEXT NULL",
+        "elapsed_ms": "INTEGER NOT NULL"
+      },
+      "checks": [
+        "id INTEGER PRIMARY KEY CHECK(id=1)",
+        "elapsed_ms INTEGER NOT NULL CHECK(elapsed_ms>=0)"
+      ]
+    }
+  },
+  "relationships": [
+    {
+      "from": "plans.source_review_id",
+      "to": "reviews.id",
+      "onDelete": "NO ACTION",
+      "onUpdate": "NO ACTION"
+    },
+    {
+      "from": "plan_versions.source_review_id",
+      "to": "reviews.id",
+      "onDelete": "NO ACTION",
+      "onUpdate": "NO ACTION"
+    },
+    {
+      "from": "plan_versions.plan_id",
+      "to": "plans.id",
+      "onDelete": "NO ACTION",
+      "onUpdate": "NO ACTION"
+    },
+    {
+      "from": "tasks.series_id",
+      "to": "tasks.id",
+      "onDelete": "NO ACTION",
+      "onUpdate": "NO ACTION"
+    },
+    {
+      "from": "tasks.plan_id",
+      "to": "plans.id",
+      "onDelete": "NO ACTION",
+      "onUpdate": "NO ACTION"
+    },
+    {
+      "from": "completions.task_id",
+      "to": "tasks.id",
+      "onDelete": "NO ACTION",
+      "onUpdate": "NO ACTION"
+    },
+    {
+      "from": "execution_logs.task_id",
+      "to": "tasks.id",
+      "onDelete": "NO ACTION",
+      "onUpdate": "NO ACTION"
+    },
+    {
+      "from": "reviews.plan_id",
+      "to": "plans.id",
+      "onDelete": "NO ACTION",
+      "onUpdate": "NO ACTION"
+    },
+    {
+      "from": "focus.task_id",
+      "to": "tasks.id",
+      "onDelete": "NO ACTION",
+      "onUpdate": "NO ACTION"
+    }
+  ],
+  "indexes": [
+    "CREATE UNIQUE INDEX one_active_completion ON completions(task_id) WHERE reopened_at IS NULL",
+    "CREATE UNIQUE INDEX one_active_start ON execution_logs(task_id, started_at) WHERE deleted_at IS NULL"
+  ],
+  "summary": "계획별 대상은 삭제되지 않고 지정 마감일 범위에 속한 할 일. 완료는 현재 done, 막힘은 비어 있지 않은 reason이 있는 서로 다른 할 일 수. 예상은 대상 할 일의 합계, 실제는 이에 속한 실행 합계, 차이는 실제 − 예상, 비어 있으면 0. reviews에는 저장 시점 합계를 보존.",
+  "export": {
+    "format": "application/json, UTF-8",
+    "metadata": [
+      "schemaVersion",
+      "timeZone",
+      "unit",
+      "exportedAt",
+      "summary",
+      "appVersion"
+    ],
+    "collections": {
+      "plans": "plans",
+      "versions": "plan_versions",
+      "tasks": "tasks",
+      "completions": "completions",
+      "logs": "execution_logs",
+      "reviews": "reviews",
+      "journal": "journal",
+      "focus": "focus"
+    }
+  }
+}
