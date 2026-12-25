@@ -1,0 +1,141 @@
+/* The cover belongs to the app. Personal themes take effect inside the diary. */
+#welcome {
+  display:grid;
+  grid-template-columns:52% 48%;
+  min-height:100vh;
+  min-height:100svh;
+  background:white;
+  color-scheme:light;
+  --ink:#25233d;
+  --soft:#69687f;
+  --accent:#604bd1;
+  color:var(--ink);
+  word-break:keep-all;
+}
+.cover {
+  position:relative;
+  isolation:isolate;
+  display:grid;
+  place-items:center;
+  background-color:#eeebff;
+  background-image:linear-gradient(#a78ff014 1px,transparent 1px),linear-gradient(90deg,#a78ff014 1px,transparent 1px),
+    linear-gradient(145deg,#f3f0ff 4%,#e8e3ff 95%);
+  background-size:34px 34px,34px 34px,cover;
+  background-position:center;
+  padding:105px 3% 50px;
+}
+.cover .brand {
+  position:absolute; left:7.5%; top:clamp(24px,5.3vh,54px);
+  padding:0; color:var(--ink); font-size:27px; font-weight:800;
+}
+.cover-content { width:min(96%,660px); text-align:center }
+.cover-content p {
+  font-size:clamp(36px,3.35vw,58px);
+  letter-spacing:-.075em;
+  line-height:1.38;
+  font-weight:800;
+}
+.cover-content p span { position:relative; color:#604bd1 }
+.cover-content p span::after {
+  content:""; display:block; position:absolute; inset:auto -4% 0; height:.18em;
+  border-radius:85% 10% 55% 25%; background:#ffd580; z-index:-1; transform:rotate(-2deg);
+}
+.cover-content img { display:block; width:100%; height:auto; margin:clamp(10px,3.5vh,40px) auto 0 }
+.entry { display:grid; place-items:center; padding:48px 10% }
+#auth { width:min(100%,394px) }
+#auth h1 { font-size:34px; font-weight:800; letter-spacing:-.06em; color:var(--ink) }
+#auth .entry-hint { margin:10px auto 0; color:var(--soft); line-height:1.65; font-size:16px }
+#auth .callout { color:#4e3b9d; background:#f4f2ff; margin-top:18px }
+#auth button { font-weight:700 }
+#authForm { display:grid; gap:21px; margin-top:33px }
+#authForm label { font-size:15px; font-weight:650 }
+#authForm small { margin-top:6px; display:block; color:var(--soft) }
+.input-wrap { position:relative; display:flex; align-items:center; margin-top:7px }
+.input-wrap > .ico { position:absolute; left:15px; width:19px; height:19px; color:var(--soft); pointer-events:none; stroke-width:1.7 }
+.input-wrap input { margin:0; padding:11px 44px }
+.input-wrap input::placeholder { color:#858496 }
+.input-wrap button { position:absolute; right:4px; padding:0; width:38px; height:38px; color:var(--soft) }
+.input-wrap button .ico { width:20px; height:20px; stroke-width:1.65 }
+.input-wrap input::-ms-reveal { display:none }
+#authForm input { height:52px; background:white; color:var(--ink); border-color:#d9d8e5; font-size:16px; border-radius:12px }
+#authForm input:focus { outline:3px solid #ded6ff; border-color:#7160ce }
+#authForm input[name=username] { padding-right:16px }
+#authForm .input-wrap button:hover, #auth #authSwitch:hover { background:#f3f0ff; color:var(--accent) }
+#auth .primary { width:100%; margin-top:7px; height:53px; border-radius:12px; font-size:16px; color:white; background:#634ed5; box-shadow:0 4px 10px #3d2ca217 }
+#auth .primary:hover { color:white; background:#503eb9 }
+#auth .auth-switch { display:flex; justify-content:center; align-items:center; margin-top:24px; gap:4px; color:var(--soft) }
+#authSwitch { padding:7px 6px; font-size:15px }
+.toolbar { padding-bottom:18px }
+.toolbar .profile { display:flex; align-items:center; gap:7px; font-weight:600; color:var(--soft); margin-right:7px }
+.profile span { max-width:12em; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.profile:hover,.profile:hover .ico { color:var(--accent) }
+.session-actions { display:flex; flex-direction:column; gap:8px; margin-top:auto }
+#logout { color:var(--soft) }
+.account-detail { display:flex; gap:10px; align-items:center; justify-content:space-between; margin:20px 0; overflow-wrap:anywhere }
+.account .inline { justify-content:space-between; flex-wrap:wrap }
+.account-detail button { flex:none }
+.account .danger-link { color:#af3b36; padding:8px 5px }
+.account .danger-link:hover { background:#fff0ed }
+[data-theme=dark] .account .danger-link { color:#ffada1 }
+[data-theme=dark] .account .danger-link:hover { background:#4c3032 }
+#editor .danger { color:white; background:#af3426 }
+#editor .danger:hover { background:#862d21 }
+.delete-warning { overflow-wrap:anywhere; color:#a43525; background:#fff3ee; padding:15px; border-radius:12px; font-size:14px }
+[data-theme=dark] :is(.delete-warning,#editor .error) { background:#4c3032; color:#ffc4bd }
+dialog .confirm input { flex:none }
+#page>.panel:first-child,#page>.columns:first-child>div>.panel:first-child,#page>.switch:first-child { margin-top:0 }
+@media(min-width:981px) {
+  .bar { gap:clamp(16px,3.1vh,35px); padding-block:clamp(16px,3vh,28px) }
+  nav { gap:clamp(1px,.6vh,7px) }
+  nav a { padding-block:clamp(7px,1.25vh,12px) }
+}
+@media(max-width:980px) {
+  .session-actions { margin:0 0 0 auto; flex-direction:row; align-items:center }
+  nav { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)) }
+  nav a,nav a:last-child { justify-content:center; padding:8px 3px }
+  #logout { padding:9px 6px }
+  #export { margin:0 }
+  .cover-content p { font-size:clamp(29px,4.1vw,38px) }
+  .entry { padding:32px 8% }
+  .toolbar { padding-bottom:14px }
+}
+@media(max-width:830px) {
+  #page>.columns:first-child>div+div>.panel:first-child { margin-top:16px }
+}
+@media(max-width:760px) {
+  #welcome { display:block }
+  .cover { display:block; padding:0; height:clamp(182px,29svh,254px); background-size:24px 24px,24px 24px,cover }
+  .cover .brand { left:7%; top:13%; font-size:21px; gap:7px }
+  .cover .brand img { width:31px; height:31px }
+  .cover-content { width:auto; text-align:left }
+  .cover-content p { position:absolute; top:44%; left:7%; font-size:clamp(19px,5vw,31px); line-height:1.48 }
+  .cover-content img { position:absolute; width:54%; height:92%; right:1.5%; bottom:0; object-fit:contain; margin:0 }
+  .entry { padding:clamp(28px,5.5svh,48px) 7% 30px }
+  #auth h1 { font-size:27px }
+  #auth .entry-hint { font-size:14px; margin-top:6px }
+  #authForm { margin-top:24px; gap:15px }
+  #authForm input { height:48px }
+  #authForm label { font-size:14px }
+  #auth .primary { height:49px }
+  #auth .auth-switch { margin-top:14px; font-size:14px }
+  #welcome:has([name=confirmation]) .cover { height:152px }
+}
+@media(max-width:680px) {
+  nav { grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px 1px }
+  nav a,nav a:last-child { flex-direction:column; gap:4px; font-size:clamp(11.5px,3.2vw,13px); padding:7px 0 }
+  nav .ico { width:19px; height:19px }
+  .toolbar .profile { display:none }
+  .toolbar { flex-wrap:wrap; gap:5px; padding-block:12px }
+  #logout,#export { font-size:12px; gap:5px }
+  #logout { padding:8px 4px }
+  #export { padding:7px 8px }
+  .session-actions { gap:6px }
+  .session-actions .ico { width:16px; height:16px }
+  .top .brand small { display:none }
+}
+@media(max-width:359px) {
+  .bar { gap:5px }
+  #export { font-size:11px; padding:6px }
+  #logout .ico { display:none }
+  .account .inline .tint { padding-inline:8px }
+}

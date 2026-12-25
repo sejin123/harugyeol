@@ -14,7 +14,8 @@ for(const name of readdirSync('static')){
 assets['index.html'][1]=assets['index.html'][1].replace('<html lang="ko">','<html lang="ko" data-hosted="true">');
 const schema=JSON.parse(read('contracts/pds-schema-v2.json'));
 // Bundle only local, dependency-free modules with named exports.
-const modules=['static/days.js','static/metrics.js','commands.mjs','cloud/worker.mjs'];
+const modules=['static/days.js','static/metrics.js','commands.mjs','static/icons.js',
+  'static/observation.js','observation.mjs','cloud/auth.mjs','cloud/diary.mjs','cloud/api.mjs','cloud/worker.mjs'];
 const code=modules.map(p=>read(p).replace(/^import .*;$/gm,'').replace(/^export (?!default)/gm,'')).join('\n');
 mkdirSync('dist/server',{recursive:true});
 mkdirSync('dist/.openai',{recursive:true});

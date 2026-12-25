@@ -13,10 +13,10 @@ export function evidence(data,planId,start='',end=''){
   const goals=requirements(data,p.id);
   const period=start&&end?timeline(data,p.id,start,(Date.parse(end)-Date.parse(start))/86400000===6?'week':'month'):null;
   return `<article class="paper">
-    <div class="report-top"><b>하루결 2.0 &nbsp; / &nbsp; PLAN · DO · SEE</b><span>${seoulDay()} · 서울</span></div>
+    <div class="report-top"><b>하루결 3.0 &nbsp; / &nbsp; PLAN · DO · SEE</b><span>${seoulDay()} · 서울</span></div>
     <h1>${esc(p.title)}</h1><p>${esc(p.purpose)}</p>
     <p>계획 #${p.id} &nbsp; ${p.start_date} ~ ${p.target_date} &nbsp; | &nbsp; 마감일 ${start||'처음'} ~ ${end||'끝'}</p>
-    ${!start&&!end?`<h3>과제 데이터 기준</h3><div class="criteria">${goals.map(([k,n,g])=>`<span>${k} ${n} / ${g} · ${n>=g?'충족':'미달'}</span>`).join('')}</div>`:''}
+    ${!start&&!end?`<h3>기록 수량 기준</h3><div class="criteria">${goals.map(([k,n,g])=>`<span>${k} ${n} / ${g} · ${n>=g?'충족':'미달'}</span>`).join('')}</div>`:''}
     <h3>01 &nbsp; 계획과 할 일</h3>
     ${table(['ID','할 일','마감일','상태','예상'],m.tasks.map(t=>[t.id,t.title,t.due_date,t.status==='done'?'완료':m.sources.late.includes(t)?'지연':t.doing?'진행':'대기',minutes(t.expected_minutes)]))}
     <h3>02 &nbsp; 실행 기록</h3>

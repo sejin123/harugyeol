@@ -32,7 +32,38 @@ export function summarize(data){
     return data;
   }
 
-export function commands(state, run){
+// The legacy SQLite test/conversion store has no owner. HTTP requests always
+// supply a server-resolved owner and use the composite keys in 0002_accounts.
+export function commands(state, run, owner){
+  const scoped=owner!==undefined;
+  const table=name=>scoped?'hg_'+name:name;
+  const lastId={};
+  if(scoped){
+    if(!Number.isSafeInteger(owner)||owner<1)throw new Error('Invalid owner');
+    // Keep imported record IDs stable. Fresh accounts start in separate ranges.
+    for(const [key,name] of Object.entries({plans:'plans',versions:'plan_versions',tasks:'tasks',logs:'execution_logs',
+      completions:'completions',reviews:'reviews',journal:'journal'})){
+      lastId[name]=state[key].reduce((n,row)=>Math.max(n,row.id),(owner-1)*10000000);
+    }
+  }
+  function insert(name,columns,...values){
+    let id;
+    if(scoped){
+      id=name==='focus'?1:number(++lastId[name],1,Number.MAX_SAFE_INTEGER);
+      columns='user_id,id,'+columns;
+      values.unshift(owner,id);
+    }else if(name==='focus'){
+      columns='id,'+columns;
+      values.unshift(1);
+    }
+    const result=run(`INSERT INTO ${table(name)}(${columns}) VALUES(${values.map(()=>'?').join(',')})`,...values);
+    return scoped?id:result.lastInsertRowid;
+  }
+  function modify(name,set,where,...values){
+    const op=set?`UPDATE ${table(name)} SET ${set}`:`DELETE FROM ${table(name)}`;
+    if(scoped)values.push(owner);
+    run(`${op} WHERE (${where})`+(scoped?' AND user_id=?':''),...values);
+  }
   function active(key,id){
     number(id,1,Number.MAX_SAFE_INTEGER);
     return state[key].find(r=>r.id===id&&!r.deleted_at);
@@ -63,9 +94,8 @@ export function commands(state, run){
       const due=i?occurrence(values[1],rule,i):values[1];
       if(i && due>until) break;
       if(i>=366)fail('한 번에 최대 366개까지 반복할 수 있습니다.');
-      const key=run(`INSERT INTO tasks(plan_id,title,due_date,priority,tag,expected_minutes,created_at,updated_at,
-        series_id,repeat_rule,repeat_until) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,planId,values[0],due,...values.slice(2),
-        stamp,stamp,first,rule,until).lastInsertRowid;
+      const key=insert('tasks','plan_id,title,due_date,priority,tag,expected_minutes,created_at,updated_at,series_id,repeat_rule,repeat_until',planId,values[0],due,...values.slice(2),
+        stamp,stamp,first,rule,until);
       first??=key;
       if(!rule || due===until) break;
     }
@@ -77,13 +107,13 @@ export function commands(state, run){
     if(!d || typeof d!=='object' || Array.isArray(d)) fail('요청을 확인해 주세요.');
     if(post && resource==='journal'){
       const existing=state.journal.find(j=>j.day===d.day);
-      const saved=run(`INSERT INTO journal(day,mood,line,updated_at) VALUES(?,?,?,?)
-        ON CONFLICT(day) DO UPDATE SET mood=excluded.mood,line=excluded.line,updated_at=excluded.updated_at`,
-        date(d.day),number(d.mood,1,5),text(d.line,250,true),stamp);
-      return existing?.id??saved.lastInsertRowid;
+      const fields=[number(d.mood,1,5),text(d.line,250,true),stamp];
+      if(!existing)return insert('journal','day,mood,line,updated_at',date(d.day),...fields);
+      modify('journal','mood=?,line=?,updated_at=?','id=?',...fields,existing.id);
+      return existing.id;
     }
     if(remove && resource==='journal'){
-      run('DELETE FROM journal WHERE id=?',id);
+      modify('journal',null,'id=?',id);
       return id;
     }
     if(post && resource==='focus'){
@@ -92,20 +122,19 @@ export function commands(state, run){
         if(f)fail('이미 집중 중입니다. 새로고침해 주세요.');
         const t=getTask(d.task_id);
         if(t.status==='done')fail('완료한 할 일은 다시 열고 시작해 주세요.');
-        run('INSERT INTO focus VALUES(1,?,?,?,0)',t.id,stamp,stamp);
-        run('UPDATE tasks SET doing=1,updated_at=? WHERE id=?',stamp,t.id);
+        insert('focus','task_id,started_at,running_since,elapsed_ms',t.id,stamp,stamp,0);
+        modify('tasks','doing=1,updated_at=?','id=?',stamp,t.id);
         return t.id;
       }
       if(!f||f.started_at!==d.started_at)fail('타이머가 변경됐어요. 새로고침해 주세요.');
       const ms=elapsed(f,Date.parse(stamp));
-      if(d.action==='pause' && f.running_since)run('UPDATE focus SET running_since=NULL,elapsed_ms=?',ms);
-      else if(d.action==='resume' && !f.running_since)run('UPDATE focus SET running_since=?',stamp);
-      else if(d.action==='cancel')run('DELETE FROM focus');
+      if(d.action==='pause' && f.running_since)modify('focus','running_since=NULL,elapsed_ms=?','id=1',ms);
+      else if(d.action==='resume' && !f.running_since)modify('focus','running_since=?','id=1',stamp);
+      else if(d.action==='cancel')modify('focus',null,'id=1');
       else if(d.action==='finish'){
         const seconds=Math.max(1,Math.floor(ms/1000));
-        run(`INSERT INTO execution_logs(task_id,started_at,ended_at,actual_minutes,note,reason,created_at,updated_at,focus_seconds)
-          VALUES(?,?,?,?,?,?,?,?,?)`,f.task_id,f.started_at,stamp,Math.ceil(seconds/60),text(d.note,1500),text(d.reason,500),stamp,stamp,seconds);
-        run('DELETE FROM focus');
+        insert('execution_logs','task_id,started_at,ended_at,actual_minutes,note,reason,created_at,updated_at,focus_seconds',f.task_id,f.started_at,stamp,Math.ceil(seconds/60),text(d.note,1500),text(d.reason,500),stamp,stamp,seconds);
+        modify('focus',null,'id=1');
       }else fail('현재 타이머 상태를 확인하세요.');
       return f.task_id;
     }
@@ -119,13 +148,13 @@ export function commands(state, run){
         getTask(row.task_id);
         if(duplicate(row.task_id,row.started_at))fail('같은 시각에 기록이 있어요. 먼저 해당 기록의 시간을 수정하세요.');
       }
-      run(`UPDATE ${table} SET deleted_at=NULL,updated_at=? WHERE id=?`,stamp,id);
+      modify(table,'deleted_at=NULL,updated_at=?','id=?',stamp,id);
       return id;
     }
     if(remove && resource==='plans'){
       getPlan(id);
       if(state.focus.some(f=>state.tasks.some(t=>t.id===f.task_id && t.plan_id===id)))fail('먼저 집중을 종료하세요.');
-      run('UPDATE plans SET deleted_at=?,updated_at=? WHERE id=?',stamp,stamp,id);
+      modify('plans','deleted_at=?,updated_at=?','id=?',stamp,stamp,id);
       return id;
     }
     if(resource==='plans' && (post || patch)){
@@ -133,12 +162,10 @@ export function commands(state, run){
         text(d.purpose,500,true),number(d.expected_minutes)];
       interval(d.start_date,d.target_date);
       if(patch){
-        getPlan(id);
-        run(`INSERT INTO plan_versions(plan_id,title,start_date,target_date,priority,purpose,expected_minutes,
-          source_review_id,created_at,updated_at,archived_at) SELECT id,title,start_date,target_date,priority,purpose,
-          expected_minutes,source_review_id,created_at,updated_at,? FROM plans WHERE id=?`,stamp,id);
-        run(`UPDATE plans SET title=?,start_date=?,target_date=?,priority=?,purpose=?,expected_minutes=?,updated_at=?
-          WHERE id=?`,...fields,stamp,id);
+        const old=getPlan(id);
+        const cols='title,start_date,target_date,priority,purpose,expected_minutes,source_review_id,created_at,updated_at';
+        insert('plan_versions','plan_id,'+cols+',archived_at',id,...cols.split(',').map(k=>old[k]),stamp);
+        modify('plans','title=?,start_date=?,target_date=?,priority=?,purpose=?,expected_minutes=?,updated_at=?','id=?',...fields,stamp,id);
         return id;
       }
       const source=d.source_review_id ?? null;
@@ -146,8 +173,8 @@ export function commands(state, run){
         if(!active('reviews',source)) fail('회고가 없습니다.');
         if(state.plans.some(p=>p.source_review_id===source)) fail('이미 다음 계획으로 이어진 회고입니다.');
       }
-      const pid=run(`INSERT INTO plans(title,start_date,target_date,priority,purpose,expected_minutes,source_review_id,
-        created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)`,...fields,source,stamp,stamp).lastInsertRowid;
+      const pid=insert('plans','title,start_date,target_date,priority,purpose,expected_minutes,source_review_id,created_at,updated_at',
+        ...fields,source,stamp,stamp);
       if(d.tasks!==undefined && (!Array.isArray(d.tasks)||d.tasks.length>50)) fail('한 번에 50개까지 추가할 수 있어요.');
       for(const t of d.tasks ?? []) insertTask(pid,t,stamp);
       return pid;
@@ -157,15 +184,15 @@ export function commands(state, run){
       const t=getTask(id);
       if((remove||d.status!==undefined)&&state.focus.some(f=>f.task_id===id))fail('먼저 집중을 종료하세요.');
       if(remove){
-        run('UPDATE tasks SET deleted_at=?,updated_at=? WHERE id=?',stamp,stamp,id);
+        modify('tasks','deleted_at=?,updated_at=?','id=?',stamp,stamp,id);
       } else if(patch && d.status!==undefined){
         if(!['done','todo','doing'].includes(d.status)) fail('잘못된 완료 상태입니다.');
         const done=d.status==='done';
-        if(done && t.status!=='done')run('INSERT INTO completions(task_id,completed_at) VALUES(?,?)',id,stamp);
-        if(!done && t.status==='done')run('UPDATE completions SET reopened_at=? WHERE task_id=? AND reopened_at IS NULL',stamp,id);
-        run('UPDATE tasks SET status=?,doing=?,updated_at=? WHERE id=?',done?'done':'todo',Number(d.status==='doing'),stamp,id);
+        if(done && t.status!=='done')insert('completions','task_id,completed_at',id,stamp);
+        if(!done && t.status==='done')modify('completions','reopened_at=?','task_id=? AND reopened_at IS NULL',stamp,id);
+        modify('tasks','status=?,doing=?,updated_at=?','id=?',done?'done':'todo',Number(d.status==='doing'),stamp,id);
       } else if(patch){
-        run('UPDATE tasks SET title=?,due_date=?,priority=?,tag=?,expected_minutes=?,updated_at=? WHERE id=?',
+        modify('tasks','title=?,due_date=?,priority=?,tag=?,expected_minutes=?,updated_at=?','id=?',
           ...taskValues(d),stamp,id);
       } else fail('요청을 확인해 주세요.');
       return id;
@@ -174,12 +201,12 @@ export function commands(state, run){
       const previous=id && active('logs',id);
       if(!post && !previous) fail('기록을 찾을 수 없습니다.');
       if(remove){
-        run('UPDATE execution_logs SET deleted_at=?,updated_at=? WHERE id=?',stamp,stamp,id);
+        modify('execution_logs','deleted_at=?,updated_at=?','id=?',stamp,stamp,id);
         return id;
       }
       const task=getTask(d.task_id);
       if(previous?.focus_seconds){
-        run('UPDATE execution_logs SET note=?,reason=?,updated_at=? WHERE id=?',text(d.note,1500),text(d.reason,500),stamp,id);
+        modify('execution_logs','note=?,reason=?,updated_at=?','id=?',text(d.note,1500),text(d.reason,500),stamp,id);
         return id;
       }
       if(previous && getTask(previous.task_id).plan_id!==task.plan_id) fail('같은 계획의 할 일을 선택해 주세요.');
@@ -191,11 +218,9 @@ export function commands(state, run){
       const ended=new Date(Date.parse(started)+minutes*60000).toISOString();
       if(duplicate(task.id,started,id)) fail('같은 할 일에 같은 시작 시각의 기록이 있어요.');
       const fields=[task.id,started,ended,minutes,text(d.note,1500),text(d.reason,500)];
-      if(post) return run(`INSERT INTO execution_logs(task_id,started_at,ended_at,actual_minutes,note,reason,
-        created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`,...fields,stamp,stamp).lastInsertRowid;
+      if(post) return insert('execution_logs','task_id,started_at,ended_at,actual_minutes,note,reason,created_at,updated_at',...fields,stamp,stamp);
       if(patch){
-        run(`UPDATE execution_logs SET task_id=?,started_at=?,ended_at=?,actual_minutes=?,note=?,reason=?,
-            updated_at=? WHERE id=?`,...fields,stamp,id);
+        modify('execution_logs','task_id=?,started_at=?,ended_at=?,actual_minutes=?,note=?,reason=?, updated_at=?','id=?',...fields,stamp,id);
         return id;
       }
     }
@@ -203,10 +228,9 @@ export function commands(state, run){
       const pid=getPlan(d.plan_id).id, start=d.start_date?date(d.start_date):null,end=d.end_date?date(d.end_date):null;
       interval(start,end);
       const today=seoulDay(stamp),m=aggregate(state,pid,start,end,today);
-      return run(`INSERT INTO reviews(plan_id,start_date,end_date,as_of,task_count,done_count,late_count,blocked_count,
-        expected_minutes,actual_minutes,note,improvement,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      return insert('reviews','plan_id,start_date,end_date,as_of,task_count,done_count,late_count,blocked_count,expected_minutes,actual_minutes,note,improvement,created_at',
         pid,start,end,today,m.total,m.done,m.late,m.blocked,m.expected,m.actual,text(d.note,1500),
-        text(d.improvement,500,true),stamp).lastInsertRowid;
+        text(d.improvement,500,true),stamp);
     }
     fail('지원하지 않는 요청입니다.');
   }

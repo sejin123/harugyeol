@@ -1,0 +1,124 @@
+.obs {
+  overflow-wrap:anywhere;
+  word-break:keep-all;
+  font-variant-numeric:tabular-nums;
+}
+.obs .row,.obs .inline { flex-wrap:wrap }
+.obs-top {
+  margin-top:16px;
+  padding:24px 28px;
+  background:linear-gradient(120deg,var(--pale),var(--tint));
+  border-radius:22px;
+}
+.obs-top .eyeline { margin:0 }
+.obs-top .row { color:var(--accent); font-size:14px }
+.obs h1 { margin:10px 0 6px; font-size:clamp(21px,2.2vw,29px); color:var(--ink) }
+.obs h1:focus { outline:none }
+.obs-track {
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:9px;
+  margin:20px 0 0;
+  padding:0;
+  list-style:none;
+}
+.obs-track li {
+  display:grid;
+  gap:3px;
+  padding:11px;
+  text-align:center;
+  border:1px solid transparent;
+  border-radius:13px;
+  color:var(--soft);
+  background:var(--surface);
+}
+.obs-track span { font-size:14px; font-weight:600 }
+.obs-track strong { font-size:18px; color:var(--ink) }
+.obs-track .obs-done { background:var(--accent) }
+.obs-track .obs-done, .obs-track .obs-done :is(strong,small) { color:var(--surface) }
+.obs-track [aria-current] { border-color:var(--accent) }
+.obs-track [aria-current] strong { color:var(--accent) }
+.obs h3 { font-size:17px }
+.obs-hint,.obs-guide,.obs-rules ul,.obs-logs,.obs-text,.obs-ref,.obs-field p,.obs-math {
+  margin:11px 0;
+  font-size:14px;
+  line-height:1.7;
+}
+.obs-hint, .obs-rules ul,.obs-field p { color:var(--soft) }
+.obs form { display:grid; gap:17px; margin-top:18px; grid-template-columns:minmax(0,1fr) }
+.obs form .obs-hint { margin:4px 0 }
+.obs form button { justify-self:start }
+.obs form b { font-size:14px }
+.obs-measure {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:12px;
+  padding:15px 18px;
+  border-radius:14px;
+  background:var(--sub);
+}
+.obs-measure div { flex:1 1 auto; display:grid; gap:3px }
+.obs-measure strong,.obs-sum strong { font-size:22px; color:var(--accent) }
+.obs-sum { margin:17px 0 8px }
+.obs details { min-width:0 }
+.obs summary { color:var(--accent); font-size:14px; font-weight:600; cursor:pointer; padding:7px 0 }
+.obs-rules ul,.obs-guide { padding-left:1.4em }
+.obs-rules li+li,.obs-guide li+li { margin-top:8px }
+.obs-current,.obs-ref { border-radius:12px; background:var(--sub); padding:12px 15px; margin:12px 0 }
+.obs-current b { display:block; color:var(--accent); margin-bottom:3px; font-size:14px }
+.obs-logs { padding:0; list-style:none }
+.obs-logs li {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:7px;
+  padding:11px 0;
+  border-top:1px solid var(--border);
+}
+.obs-logs small { display:block }
+.obs-evidence,.obs-process { border-top:1px solid var(--border); margin-top:10px; padding-top:10px }
+.obs-links { margin-top:18px }
+.obs-portal .obs-guide { margin:14px 0 5px }
+.obs-guide b,.obs output { color:var(--accent) }
+.obs-process { padding-top:16px }
+.obs-process .row { gap:3px }
+.obs-process .row b { font-size:15px }
+.obs-process button { min-height:36px }
+.obs-field { padding-top:4px }
+.obs-field p { margin:0 0 7px }
+.obs-field .row b { font-size:14px }
+.obs-field button { padding:4px }
+.obs-text { white-space:pre-wrap; margin-top:3px }
+.obs-fallback { font-size:14px; display:block; margin-top:10px }
+.obs-fallback textarea {
+  display:block;
+  background:var(--sub);
+  border:1px solid var(--border);
+  border-radius:10px;
+  width:100%;
+  padding:10px;
+  margin-top:6px;
+  resize:vertical;
+}
+.obs-math { display:grid; grid-template-columns:auto 1fr; gap:7px 14px; margin:18px 0 }
+.obs-math dt { font-weight:650 }
+.obs-math dd { margin:0 }
+#observation-check { border-top:1px solid var(--border); padding-top:16px; gap:10px }
+@media(max-width:680px) {
+  .obs-top { border-radius:16px; padding:16px 13px }
+  .obs-top .row,.obs-top .eyeline { font-size:13px }
+  .obs-top p { font-size:14px }
+  .obs-track { margin-top:14px; gap:4px }
+  .obs-track li { padding:8px 1px; border-radius:9px; gap:1px }
+  .obs-track span,.obs-track small { font-size:12px; letter-spacing:-.04em }
+  .obs-track strong { font-size:14px }
+  .obs-measure { padding:12px; gap:9px }
+  .obs-measure strong { font-size:19px }
+  .obs form button { justify-self:stretch }
+  .obs-links { gap:5px }
+  .obs-links a { font-size:13px; padding:9px 10px }
+  .obs-math { gap:7px }
+}
+.obs textarea:is([name="question"],[name="rule"]) { field-sizing:content; max-height:12em }

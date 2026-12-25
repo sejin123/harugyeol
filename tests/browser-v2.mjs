@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { start } from '../server.mjs';
 import { seoulDay } from '../static/metrics.js';
@@ -18,8 +19,12 @@ page.setDefaultTimeout(4000);
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text().slice(0,90))});
-const get=()=>fetch(url+'/api/snapshot').then(r=>r.json());
-const post=(name,data)=>fetch(url+'/api/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}).then(r=>{assert.ok(r.ok);return r.json()});
+const get=async()=>{
+  const {serverNow,...snapshot}=await (await page.request.get(url+'/api/snapshot')).json();
+  assert.ok(serverNow);
+  return snapshot;
+};
+const post=(name,data)=>page.request.post(url+'/api/'+name,{data}).then(r=>{assert.ok(r.ok());return r.json()});
 const loc=s=>page.locator(s);
 const act=(name,key)=>loc('[data-act="'+name+'"]'+(key?'[data-id="'+key+'"]':'')).first().click();
 const nav=async name=>{
@@ -35,6 +40,9 @@ const snap=async name=>{
 const today=seoulDay();
 const task={title:'검증용 일정',due_date:today,priority:2,expected_minutes:20};
 try{
+  const credentials={username:'하루결검증',password:randomUUID()};
+  await post('auth/register',credentials);
+  await post('auth/login',credentials);
   await post('plans',{title:'검증용 · 하루결 2.0 점검',purpose:'기능 연결 및 저장 확인',priority:1,start_date:shift(today,-5),target_date:shift(today,7),expected_minutes:120,tasks:['알림 확인','달력 확인','실행 확인','증빙 자료 준비','복원 확인'].map((title,i)=>({...task,title,due_date:shift(today,i-2)}))});
   for(let n=1;n<4;n++)await post('logs',{task_id:n,started_at:shift(today,n-3)+'T00:00:00.000Z',actual_minutes:10*n,reason:n!==2?'검토 대기':''});
   await page.goto(url);
@@ -93,7 +101,7 @@ try{
   await download.saveAs(out);
   assert.equal((await readFile(out)).subarray(0,4).toString(),'%PDF');
   console.log('PASS growth, journal, monthly analytics, integrity check and PDF download');
-  const backup=await fetch(url+'/api/export').then(r=>r.json());
+  const backup=await (await page.request.get(url+'/api/export')).json();
   await nav('plan');
   await act('removePlan');
   await submit();
@@ -116,7 +124,7 @@ try{
   await snap('v2-dark-qa');
   for(const width of [390,320,1024]){
     await page.setViewportSize({width,height:824});
-    for(const route of ['plan','see','calendar','settings','focus','grow','report','do','home']){
+    for(const route of ['plan','see','calendar','settings','focus','grow','report','do','home','observation']){
       await nav(route);
       if(width===390&&['calendar','home'].includes(route))await snap('v2-mobile-'+route);
       const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);

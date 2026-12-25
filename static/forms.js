@@ -23,7 +23,7 @@ export function show(title,html,submitLabel,save){
       const d=Object.fromEntries(new FormData(form));
       for (const key of ['expected_minutes','actual_minutes','priority','task_id','perTask']) if(key in d)d[key]=Number(d[key]);
       await save(d);
-      editor.close();
+      if(form.isConnected)editor.close();
     }catch(err){
       error.hidden=false;
       error.textContent=err.message;

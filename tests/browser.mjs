@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
+import { randomUUID } from 'node:crypto';
 import { start } from '../server.mjs';
 import { seoulDay } from '../static/metrics.js';
 const {chromium}=createRequire(import.meta.url)('playwright-core');
@@ -42,7 +43,11 @@ async function submit(){
   await $('dialog [type=submit]').click();
   await $('dialog').waitFor({state:'hidden'});
 }
-const snapshot=async()=>fetch(url+'/api/snapshot').then(r=>r.json());
+async function snapshot(){
+  const {serverNow,...data}=await (await ctx.request.get(url+'/api/snapshot')).json();
+  assert.ok(serverNow);
+  return data;
+}
 async function fit(width){
   await page.setViewportSize({width,height:width>900?980:844});
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
@@ -51,12 +56,19 @@ async function fit(width){
 const marker='<script>window.displayTest=1</script>';
 try {
   await page.goto(url);
-  await $('h1').waitFor();
-  assert.equal(await $('.notice').innerText(),'지금은 로그인이 없어 링크를 아는 사람은 누구나 볼 수 있습니다. 남이 봐도 괜찮은 내용만 넣으세요');
+  await $('#authForm').waitFor();
+  assert.equal(await $('#diary').isVisible(),false);
+  const credentials={username:'하루결테스트',password:randomUUID()};
+  for(const action of ['register','login']){
+    const response=await ctx.request.post(url+'/api/auth/'+action,{data:credentials});
+    assert.ok(response.ok());
+  }
+  await page.reload();
+  await $('#page h1').waitFor();
   assert.equal((await snapshot()).plans.length,0);
   await shot('01-start');
   for (const w of [320,390,768,1024,1440]){await fit(w);if(w===390)await shot('02-mobile')}
-  console.log('PASS fresh DB, first-page notice, responsive widths');
+  console.log('PASS fresh DB, login gate, responsive widths');
   await click('newPlan');
   await fit(390);
   await shot('08-form-mobile');

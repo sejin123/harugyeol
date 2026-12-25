@@ -4,18 +4,35 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#fafafd">
-  <title>하루결 · 2.0</title>
+  <title>하루결 · 나의 다이어리</title>
   <link rel="icon" href="/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/v2.css">
   <link rel="stylesheet" href="/report.css">
+  <link rel="stylesheet" href="/account.css">
+  <link rel="stylesheet" href="/observation.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
+  <main id="welcome">
+    <div class="cover">
+      <div class="brand"><img src="/mark.svg" alt="" width="40" height="40">하루결</div>
+      <div class="cover-content">
+        <p>오늘을 기록하고,<br><span>내일</span>을 그려요.</p>
+        <img src="/journal.svg" width="640" height="398" alt="">
+      </div>
+    </div>
+    <div class="entry"><div id="auth" aria-live="polite">
+      <p class="muted" role="status">로그인을 확인하고 있어요…</p>
+      <noscript>하루결을 사용하려면 자바스크립트를 켜 주세요.</noscript>
+    </div></div>
+  </main>
+  <div id="diary" hidden>
   <header class="top"><div class="wrap bar">
-    <a class="brand" href="#home"><img src="/mark.svg" alt="" width="37" height="37">하루결 <small>2.0</small></a>
+    <a class="brand" href="#home"><img src="/mark.svg" alt="" width="37" height="37">하루결 <small>3.0</small></a>
     <nav aria-label="다이어리">
       <a href="#home" data-icon="layout">대시보드</a>
+      <a href="#observation" data-icon="observe">5일 관찰</a>
       <a href="#plan" data-icon="list">계획 관리</a>
       <a href="#calendar" data-icon="calendar">캘린더</a>
       <a href="#focus" data-icon="timer">집중 모드</a>
@@ -25,17 +42,21 @@
       <a href="#report" data-icon="file">증빙 화면</a>
       <a href="#settings" data-icon="settings">설정</a>
     </nav>
-    <a id="export" class="button light" href="/api/export" data-icon="download" download>전체 내보내기</a>
+    <div class="session-actions">
+      <a id="export" class="button light" href="/api/export" data-icon="download" download>전체 내보내기</a>
+      <button type="button" id="logout" data-icon="exit">로그아웃</button>
+    </div>
   </div></header>
   <main class="wrap">
     <div class="toolbar"><b id="location"></b><div class="inline">
+      <a class="profile" href="#settings" data-icon="user"><span id="username"></span></a>
       <a class="button tint" id="ongoing" hidden href="#focus"></a>
       <button type="button" class="light" id="bell" data-icon="bell" aria-label="마감 알림">알림</button>
       <button type="button" class="light" id="theme" data-icon="moon" aria-label="다크 모드 전환"></button>
     </div></div>
-    <aside class="notice" data-icon="info">지금은 로그인이 없어 링크를 아는 사람은 누구나 볼 수 있습니다. 남이 봐도 괜찮은 내용만 넣으세요</aside>
-    <div id="page" tabindex="-1"><p class="loading">다이어리를 불러오고 있어요…</p></div>
+    <div id="page" tabindex="-1"></div>
   </main>
+  </div>
   <dialog id="editor" aria-labelledby="dialogTitle"></dialog>
   <div role="status" id="toast" hidden></div>
 </body>

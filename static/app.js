@@ -5,8 +5,11 @@ import { stage, stageNames, recurrence } from './days.js';
 import * as ui from './views.js';
 import { growth, timeline } from './insights.js';
 import { evidence } from './report.js';
+import { accountDialog, accountPanel, showAuth } from './account.js';
+import { observationPage, bindObservation } from './observation.js';
 const hosted=document.documentElement.dataset.hosted==='true';
-const state={date:seoulDay(),calendar:'month',unit:'week',anchor:seoulDay(),view:'list',focusId:0};
+const initialState=()=>({date:seoulDay(),calendar:'month',unit:'week',anchor:seoulDay(),view:'list',focusId:0});
+const state=initialState();
 const pref=key=>localStorage.getItem('hg-'+key);
 function setPref(key,val){
   localStorage.setItem('hg-'+key,val);
@@ -22,7 +25,9 @@ const activePlans=()=>data.plans.filter(p=>!p.deleted_at);
 
 const $=s=>document.querySelector(s);
 const page=$('#page');
-let data, plan, tab, model, toastTimer;
+let data, plan, tab, model, toastTimer, username;
+let session=new AbortController();
+const authChanges='BroadcastChannel' in window?new BroadcastChannel('harugyeol-account'):null;
 let lastToggle;
 const cleanFilters=()=>({status:'all',sort:'due',query:'',start:'',end:'',detail:''});
 let filters=cleanFilters();
@@ -33,16 +38,73 @@ const signed=n=>(n>0?'+':'')+minutes(n);
 const statusLabels={all:'전체',todo:'대기',doing:'진행 중',done:'완료',late:'지연'};
 const metricNames={total:'할 일',done:'완료',late:'지연',blocked:'막힘',expected:'예상 시간',actual:'실제 시간',delta:'시간 차이'};
 function toast(message){
+  if(!username)return;
   clearTimeout(toastTimer);
   $('#toast').hidden=false;
   $('#toast').textContent=message;
   toastTimer=setTimeout(()=>$('#toast').hidden=true,3200);
 }
-async function request(path,options={}){
+function clearDiary(){
+  session.abort();
+  session=new AbortController();
+  $('#diary').hidden=true;
+  $('#welcome').hidden=false;
+  if(editor.open)editor.close();
+  editor.replaceChildren();
+  page.replaceChildren();
+  $('#printReport')?.remove();
+  $('#toast').hidden=true;
+  for(const selector of ['#toast','#username','#location','#ongoing','#auth'])$(selector).replaceChildren();
+  $('#bell').innerHTML=icon('bell');
+  $('#bell').removeAttribute('title');
+  document.querySelectorAll('nav a').forEach(a=>{
+    a.removeAttribute('aria-current');
+    a.hash=a.hash.split('/')[0];
+  });
+  username=data=plan=tab=model=lastToggle=integrity=dragId=null;
+  filters=cleanFilters();
+  Object.assign(state,initialState());
+}
+const sendAuth=(action,body,method='POST')=>request('auth/'+action,{
+  method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
+});
+function signedOut(notice='',notify=true){
+  clearDiary();
+  if(notify)authChanges?.postMessage('logout');
+  window.history.replaceState(null,'',location.pathname);
+  showAuth(sendAuth,enter, {notice});
+  window.scrollTo(0,0);
+}
+async function logout(){
+  if($('#diary').inert)return;
+  $('#diary').inert=true;
+  try{
+    await sendAuth('logout',{});
+    signedOut();
+  }catch(err){toast(err.message)}
+  finally{$('#diary').inert=false}
+}
+$('#logout').onclick=logout;
+if(authChanges)authChanges.onmessage=({data:action})=>{
+  if(username)signedOut(action==='logout'?'다른 탭에서 로그아웃했어요.':'다른 탭에서 계정이 바뀌었어요. 다시 로그인해 주세요.',false);
+};
+async function fetchSession(path,options={}){
+  const {signal}=session;
   let r;
-  try{r=await fetch('/api/'+path,{cache:'no-store',...options})}
-  catch{throw Error('서버에 연결할 수 없어요. 연결 상태를 확인하고 다시 시도해 주세요.')}
+  try{r=await fetch('/api/'+path,{cache:'no-store',signal,...options})}
+  catch{signal.throwIfAborted();throw Error('서버에 연결할 수 없어요. 연결 상태를 확인하고 다시 시도해 주세요.')}
+  signal.throwIfAborted();
+  if(r.status===401 && username){
+    signedOut('로그인이 만료됐어요. 다시 로그인해 주세요.',false);
+    throw Error('다시 로그인해 주세요.');
+  }
+  return r;
+}
+async function request(path,options={}){
+  const {signal}=session;
+  const r=await fetchSession(path,options);
   const payload=await r.json().catch(()=>null);
+  signal.throwIfAborted();
   if(!r.ok || !payload)throw Error(payload?.error||'서버에서 데이터를 읽지 못했어요.');
   return payload;
 }
@@ -136,7 +198,7 @@ function tasks(){
 function progress(){
   const percent=model.total?Math.round(100*model.done/model.total):0;
   return `<section class="panel progress">
-    <div class="row"><h2>${icon('pie')}진행 현황</h2>${button('see','회고 보기','next','link reverse')}</div>
+    <div class="row"><h2>${icon('pie')}진행 현황</h2>${button('see','회고 보기','','link')}</div>
     <div class="progress-body"><div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true">
       <circle cx="60" cy="60" r="52" stroke="#efedf8" stroke-width="11" fill="none"/>
       ${percent?`<circle cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="${percent} 100" stroke-linecap="round" stroke="#7964df" stroke-width="11" fill="none" transform="rotate(-90 60 60)"/>`:''}
@@ -160,7 +222,7 @@ function logs(preview=false){
   const rows=preview?model.logs.slice(0,3):model.logs;
   return `<section class="panel logs">
     <div class="row"><h2>${icon('timer')}${preview?'최근 실행 기록':'실행 기록'} <span class="count">${model.logs.length}</span></h2>
-      ${preview?button('do','전체 보기','next','link reverse'):button('newLog','기록 추가','plus','primary')}</div>
+      ${preview?button('do','전체 보기','','link'):button('newLog','기록 추가','plus','primary')}</div>
     ${rows.map(l=>rowLog(l)).join('')||placeholder('아직 실행 기록이 없어요','할 일에 시작 시각과 실제 소요 시간을 기록해 보세요.','timer')}
   </section>`;
 }
@@ -194,7 +256,7 @@ function reviewPage(){
   ${reviews.map(r=>{
     const next=data.plans.find(p=>p.source_review_id===r.id);
     return `<article class="history"><div class="row"><b>${seoulTime(r.created_at).replace('T',' ')} · 회고 #${r.id}</b>
-      ${next?.deleted_at?button('open','휴지통에서 복원','trash','light','settings'):next?button('nextPlan','이어진 계획 보기','next','link reverse',next.id):button('carry','다음 계획에 반영','plus','tint',r.id)}</div>
+      ${next?.deleted_at?button('open','휴지통에서 복원','trash','light','settings'):next?button('nextPlan','이어진 계획 보기','','link',next.id):button('carry','다음 계획에 반영','plus','tint',r.id)}</div>
       <p class="meta">마감일 ${r.start_date||'전체 시작'} ~ ${r.end_date||'전체 끝'} · 완료 ${r.done_count}/${r.task_count} · 지연 ${r.late_count} · 막힘 ${r.blocked_count} · 예상 ${minutes(r.expected_minutes)} · 실제 ${minutes(r.actual_minutes)}</p>
       <p class="note">${esc(r.note)}</p><p class="callout">개선점 · ${esc(r.improvement)}</p></article>`;
   }).join('')||placeholder('아직 저장한 회고가 없어요','돌아본 내용을 적고 다음 계획에 개선점을 반영해 보세요.','book')}</section>`;
@@ -210,7 +272,7 @@ function homeHero(){
 }
 function render(){
   if(!data)return;
-  const [,route,pid]=location.hash.match(/^#(home|plan|do|see|calendar|focus|grow|report|settings)(?:\/(\d+))?$/)||[];
+  const [,route,pid]=location.hash.match(/^#(home|observation|plan|do|see|calendar|focus|grow|report|settings)(?:\/(\d+))?$/)||[];
   tab=route||'home';
   plan=activePlans().find(p=>p.id===Number(pid))||activePlans()[0];
   model=aggregate(data,plan?.id);
@@ -225,16 +287,18 @@ function render(){
   if((plan?.id||0)!==(Number(pid)||0))window.history.replaceState(null,'','#'+tab+(plan?'/'+plan.id:''));
   const views={
     home:()=>ui.dashboard(data,growth(data),seoulDay(),homeHero(),rowTask),
+    observation:()=>observationPage(data),
     plan:()=>planBar()+hero()+(state.view==='list'?`<div class="columns">${tasks()}${progress()}</div>`:tasks())+logs(true),
     do:()=>planBar()+(!plan?hero():'')+logs(),
     see:()=>planBar()+(!plan?hero():'')+reviewPage(),
     grow:()=>ui.growthPage(data,growth(data),seoulDay()),
     calendar:()=>planBar()+ui.calendar(data,state,seoulDay()),
     focus:()=>ui.focusPage(data,state.focusId),
-    settings:()=>ui.settings(data,pref,integrity),
+    settings:()=>ui.settings(data,pref,integrity,accountPanel(username)),
     report:()=>plan?planBar()+ui.reportPage(data,plan,integrity):hero()
   };
-  page.innerHTML=views[tab]()+`<footer>${icon('clock')}서울 시간 기준 · 하루결 2.0</footer>`;
+  page.innerHTML=views[tab]()+`<footer>${icon('clock')}서울 시간 기준 · 하루결 3.0</footer>`;
+  if(tab==='observation')bindObservation(page,data,save,toast);
   const count=pref('alert')==='off'?0:ui.dueSoon(data,Number(pref('alert')||1)).length;
   $('#bell').innerHTML=icon('bell')+(count?`<b>${count}</b>`:'');
   $('#bell').title='지연 및 마감 임박 '+count+'건';
@@ -309,6 +373,9 @@ page.addEventListener('click',async e=>{
     alert:()=>{setPref('alert',key);render()},
     restore:()=>{const [resource,num]=key.split('-');return save(resource,Number(num),{restore:true})},
     chooseImport:()=>$('#importFile').click(),
+    logout,
+    changePassword:()=>accountDialog(username,false,sendAuth,signedOut),
+    deleteAccount:()=>accountDialog(username,true,sendAuth,signedOut),
     newPlan:()=>addPlan(),editPlan:()=>planForm(plan,null,d=>save('plans',plan.id,d)),
     history:()=>history(plan,data.versions),
     newTask:()=>addTask(null,tab==='home'?seoulDay():undefined),editTask:()=>addTask(find('tasks',id)),removeTask:()=>confirmDelete('tasks',id),
@@ -325,7 +392,7 @@ page.addEventListener('click',async e=>{
       $('.sources')?.focus();
     },
     carry:()=>addPlan(find('reviews',id)), nextPlan:()=>navigate('plan',id),
-    retry:()=>load()
+    retry:async()=>{data=await request('snapshot');integrity=null;render()}
   };
   try{
     if(act==='toggle'){
@@ -337,12 +404,46 @@ page.addEventListener('click',async e=>{
   }catch(err){toast(err.message)}
   finally{el.disabled=false}
 });
-async function load(){
-  try{data=await request('snapshot');render()}
-  catch(err){
-    page.innerHTML=`<div class="panel"><p role="alert">${esc(err.message)}</p>${button('retry','다시 시도','','primary')}</div>`;
-  }
+function retry(err){
+  clearDiary();
+  $('#auth').innerHTML=`<p class="error" role="alert">${esc(err.message)}</p>${button('retry','다시 시도','','primary')}`;
+  $('#auth button').onclick=load;
 }
+async function enter(name,notify=true){
+  const {signal}=session;
+  username=name;
+  if(notify)authChanges?.postMessage('login');
+  $('#auth').innerHTML='<p class="muted">다이어리를 불러오고 있어요…</p>';
+  try{
+    data=await request('snapshot');
+    $('#username').textContent=name;
+    render();
+    document.title='하루결 · 나의 다이어리';
+    $('#welcome').hidden=true;
+    $('#diary').hidden=false;
+    window.scrollTo(0,0);
+  }catch(err){if(!signal.aborted)retry(err)}
+}
+async function load(){
+  const {signal}=session;
+  $('#auth').innerHTML='<p class="muted">로그인을 확인하고 있어요…</p>';
+  try{
+    const account=await request('auth/status');
+    if(account.username)await enter(account.username,false);
+    else showAuth(sendAuth,enter);
+  }catch(err){if(!signal.aborted)retry(err)}
+}
+async function verifySession(){
+  if(!username||document.hidden)return;
+  try{
+    const account=await request('auth/me');
+    if(account?.username!==username)signedOut('계정이 바뀌었어요. 다시 로그인해 주세요.',false);
+  }catch{/* A 401 locks the diary in fetchSession. A lost connection is retried later. */}
+}
+window.addEventListener('pagehide',clearDiary);
+window.addEventListener('pageshow',e=>{if(e.persisted)load()});
+document.addEventListener('visibilitychange',verifySession);
+setInterval(verifySession,60000);
 window.addEventListener('hashchange',()=>{
   filters=cleanFilters();
   if(editor.open)editor.close();
@@ -354,7 +455,7 @@ function entryForm(day){
   show('하루 한 줄 · '+day,`<label>오늘의 기분<select name="mood">
     ${ui.moods.map((v,i)=>`<option value="${i+1}" ${(j?.mood||3)===i+1?'selected':''}>${v}</option>`).join('')}
     </select></label><label>한 줄 일기<textarea name="line" maxlength="250" rows="3" required>${esc(j?.line)}</textarea></label>
-    <small>접근 제한이 없어요. 공개해도 괜찮은 내용만 적어 주세요.</small>`,'저장',d=>save('journal',null,{day,mood:Number(d.mood),line:d.line}));
+    <small>한 줄 일기는 내 계정에 저장돼요. JSON 백업에 포함되고 증빙 화면에서는 제외돼요.</small>`,'저장',d=>save('journal',null,{day,mood:Number(d.mood),line:d.line}));
 }
 function timer(action){
   return save('focus',null,{action,started_at:data.focus[0]?.started_at,task_id:Number($('#focusTask')?.value)});
@@ -378,16 +479,35 @@ async function checkIntegrity(quiet){
 }
 async function previewFile(file){
   if(!file)return;
+  const {signal}=session;
   $('#importFile').value='';
   try{
     if(file.size>(hosted?2:32)*1024*1024)throw Error();
     const backup=JSON.parse(await file.text());
+    if(signal.aborted)return;
     if(backup.schemaVersion!=='pds-schema-v2'||![backup.plans,backup.tasks,backup.logs].every(Array.isArray))throw Error();
     show('백업으로 교체',`<p>${esc(file.name)}</p><p>계획 ${backup.plans.length}개 · 할 일 ${backup.tasks.length}개 · 실행 ${backup.logs.length}건</p>
-    <div class="callout">현재 데이터 전체가 이 파일로 교체됩니다. 복원 직전 DB는 서버에 별도로 보관합니다.</div>
-    <label class="confirm"><input type="checkbox" required> 전체 교체에 동의합니다.</label>`,'복원',()=>save('import',null,{confirm:true,backup}));
+    <div class="callout">${esc(username)} 계정의 다이어리를 이 파일로 교체합니다. 현재 5일 관찰은 유지되고 파일의 관찰 내용은 불러오지 않습니다.</div>
+    <label class="confirm"><input type="checkbox" required> 내 다이어리 교체에 동의합니다.</label>`,'복원',()=>save('import',null,{confirm:true,backup}));
   }catch{toast((hosted?'2':'32')+'MB 이하의 하루결 JSON 백업을 선택하세요.')}
 }
+async function download(path,filename){
+  const {signal}=session;
+  const r=await fetchSession(path);
+  if(!r.ok)throw Error();
+  const blob=await r.blob();
+  signal.throwIfAborted();
+  const link=document.createElement('a');
+  link.download=filename;
+  link.href=URL.createObjectURL(blob);
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
+$('#diary').addEventListener('click',e=>{
+  if(!e.target.closest('a[href="/api/export"]'))return;
+  e.preventDefault();
+  download('export','pds-'+seoulDay()+'.json').catch(()=>toast('내보내기에 실패했어요. 다시 시도해 주세요.'));
+});
 async function downloadPdf(el,period){
   const params=new URLSearchParams({plan:plan.id});
   if(period){
@@ -406,12 +526,7 @@ async function downloadPdf(el,period){
   const label=el.innerHTML;
   el.disabled=true;el.textContent='만드는 중…';
   try{
-    const r=await fetch('/api/report?'+params);
-    if(!r.ok)throw Error();
-    const a=document.createElement('a');
-    a.download='하루결-'+(period?params.get('start'):seoulDay())+'.pdf';
-    a.href=URL.createObjectURL(await r.blob());a.click();
-    setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    await download('report?'+params,'하루결-'+(period?params.get('start'):seoulDay())+'.pdf');
   }catch{toast('PDF 작성에 실패했어요. 증빙 화면에서 인쇄를 선택해 주세요.')}
   finally{el.innerHTML=label;el.disabled=false}
 }

@@ -9,7 +9,7 @@ try {
 } catch (error) {
   if(error.code!=='EADDRINUSE')throw error;
   const r=await fetch(url,{signal:AbortSignal.timeout(2000),redirect:'error'});
-  if(!r.ok || !(await r.text()).includes('<title>하루결 ·'))throw Error('8765 포트를 다른 프로그램에서 사용하고 있어요.');
+  if(!r.ok || !(await r.text()).includes('id="welcome"'))throw Error('8765 포트를 다른 프로그램에서 사용하고 있어요.');
 }
 console.log(url);
 if(process.platform==='win32')execFile('explorer.exe',[url]);

@@ -12,3 +12,7 @@ dist/
 *.db
 .dev.vars*
 outputs/
+pds-*.json
+*.tar.gz
+playwright-report/
+test-results/

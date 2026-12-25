@@ -9,7 +9,7 @@ const bar=(n,d)=>`<progress max="${d||1}" value="${n}"></progress>`;
 const tag=(label,content,action='')=>`<section class="panel"><div class="row"><h2>${label}</h2>${action}</div>${content}</section>`;
 const hint=t=>`<p class="muted hint">${t}</p>`;
 const item=(k,v)=>`<div><small>${k}</small><strong>${v}</strong></div>`;
-const link=(key,label,id='')=>button(key,label,'next','link reverse',id);
+const link=(key,label,id='')=>button(key,label,'','link',id);
 export const dueSoon=(data,days=1)=>aggregate(data).tasks.filter(t=>t.status!=='done'&&t.due_date<=shift(seoulDay(),days));
 export function alertList(tasks){
   return tasks.map(t=>`<button type="button" class="deadline" data-task="${t.id}"><span>${esc(t.title)}</span><b class="${t.due_date<seoulDay()?'late':''}">${t.due_date}</b></button>`).join('')||hint('마감이 임박하거나 지난 할 일이 없습니다.');
@@ -144,10 +144,10 @@ export function analysisPage(data,p,state,m){
 export function reportPage(data,p,check){
   const ok=requirements(data,p.id).every(([,n,g])=>n>=g);
   return `<div class="report-actions row"><div><b>${ok?'데이터 수량 충족':'데이터 입력 필요'}</b>
-    <p class="muted">${check?check.ok?'무결성 검사 정상':esc(check.problems.join(' · ')):'무결성 검사 대기'} · 실제 본인 기록과 공개 주소는 별도로 확인하세요.</p></div>
+    <p class="muted">${check?check.ok?'무결성 검사 정상':esc(check.problems.join(' · ')):'무결성 검사 대기'} · 내보내기 전에 기록을 확인하세요.</p></div>
     <div class="inline">${button('check','다시 검사','check','light')}${button('pdf','PDF 내보내기','download','primary')}${button('print','인쇄','','light')}</div></div>${evidence(data,p.id)}`;
 }
-export function settings(data,pref,check){
+export function settings(data,pref,check,account){
   const trash=[];
   for(const [key,k] of [['plans','계획'],['tasks','할 일'],['logs','실행 기록']]){
     for(const r of data[key].filter(i=>i.deleted_at)){
@@ -161,6 +161,6 @@ export function settings(data,pref,check){
     <div class="row setting"><b>마감 알림</b>${switcher('alert',pref('alert')||'1',{'0':'당일','1':'하루 전','3':'3일 전',off:'끄기'})}</div>
     <small>앱에서 마감이 가까운 일과 지연된 일을 알려 드려요. 화면과 알림 설정은 이 브라우저에 저장돼요.</small>`)}
     ${tag(icon('trash')+'휴지통',hint('계획이나 할 일을 먼저 복원하면 연결된 기록도 다시 보여요.')+(trash.join('')||hint('휴지통이 비어 있어요.')))}
-    </div><div>${tag(icon('download')+'백업과 복원',hint('전체 JSON에는 휴지통과 한 줄 일기, 집중 상태도 들어 있어요.')+`<a class="button primary setting" href="/api/export" download>JSON 내보내기</a>${button('chooseImport','JSON 불러오기','history','light wide')}<input id="importFile" type="file" accept=".json,application/json" hidden>`)}
+    </div><div>${account}${tag(icon('download')+'백업과 복원',hint('한 줄 일기, 휴지통, 집중 상태와 5일 관찰까지 내보냅니다. JSON 파일은 안전한 곳에 보관하세요.')+`<a class="button primary setting" href="/api/export" download>JSON 내보내기</a>${button('chooseImport','JSON 불러오기','history','light wide')}<input id="importFile" type="file" accept=".json,application/json" hidden>${hint('하루결 2.0 백업도 불러올 수 있어요. 복원 시 현재 5일 관찰은 유지돼요.')}`)}
     ${tag(icon('check')+'데이터 무결성',hint(check?(check.ok?'연결 관계, 완료 상태, 날짜와 합계가 정상입니다.':esc(check.problems.join(' · '))):'저장된 기록의 연결과 시간을 검사합니다.')+button('check','무결성 검사','check','light'))}</div></div>`;
 }
