@@ -1,9 +1,13 @@
-import { readFileSync,writeFileSync,readdirSync,mkdirSync,cpSync,existsSync } from 'node:fs';
+import { readFileSync,writeFileSync,readdirSync,mkdirSync,existsSync } from 'node:fs';
 import { extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 process.chdir(fileURLToPath(new URL('../',import.meta.url)));
-const read=p=>readFileSync(p,'utf8');
+// Make a checkout with CRLF produce the same bundle as one with LF.
+const read=p=>readFileSync(p,'utf8').replaceAll('\r\n','\n');
+function emit(path,content) {
+  if(!existsSync(path)||read(path)!==content)writeFileSync(path,content);
+}
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml'};
 const assets={};
 for(const name of readdirSync('static')){
@@ -20,6 +24,9 @@ const code=modules.map(p=>read(p).replace(/^import .*;$/gm,'').replace(/^export 
 mkdirSync('dist/server',{recursive:true});
 mkdirSync('dist/.openai',{recursive:true});
 const manifest=existsSync('.openai/hosting.json')?read('.openai/hosting.json'):JSON.stringify({d1:'DB'});
-writeFileSync('dist/.openai/hosting.json',manifest);
-cpSync('drizzle','dist/drizzle',{recursive:true});
-writeFileSync('dist/server/index.js','const assets='+JSON.stringify(assets)+';\nconst schema='+JSON.stringify(schema)+';\n'+code);
+emit('dist/.openai/hosting.json',manifest);
+mkdirSync('dist/drizzle',{recursive:true});
+for(const file of readdirSync('drizzle').filter(name=>name.endsWith('.sql'))){
+  emit('dist/drizzle/'+file,read('drizzle/'+file));
+}
+emit('dist/server/index.js','const assets='+JSON.stringify(assets)+';\nconst schema='+JSON.stringify(schema)+';\n'+code);
